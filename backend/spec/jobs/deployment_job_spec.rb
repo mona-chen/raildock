@@ -951,4 +951,11 @@ RSpec.describe DeploymentJob, type: :job do
       expect(job.send(:dokku_processes_deploy_script?, {})).to be(false)
     end
   end
+  describe "external proxy port metadata" do
+    it "sets the runtime port even when an external proxy owns routing" do
+      allow(server).to receive(:external_proxy?).and_return(true)
+      expect(engine).to receive(:ports_set).with(service.dokku_app_name, "http:80:3000").and_return(success: true)
+      expect(described_class.new.send(:apply_container_port_mapping, service, engine, 3000, deployment)).to eq(success: true)
+    end
+  end
 end

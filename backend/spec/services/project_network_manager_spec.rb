@@ -21,6 +21,19 @@ RSpec.describe ProjectNetworkManager do
   end
 
   describe "#configure_attach_networks" do
+    it "removes the 0.1.8 initial-network override without dropping project attachment" do
+      allow(engine).to receive(:run).with("network:report #{service.dokku_app_name} --network-initial-network").and_return(success: true, output: "rd-test-1\n")
+      manager.configure_attach_networks(service)
+      expect(engine).to have_received(:run).with("network:set #{service.dokku_app_name} initial-network")
+      expect(engine).to have_received(:run).with("network:set #{service.dokku_app_name} attach-post-create rd-test-1")
+    end
+
+    it "preserves an operator-selected initial network" do
+      allow(engine).to receive(:run).with("network:report #{service.dokku_app_name} --network-initial-network").and_return(success: true, output: "operator-network\n")
+      manager.configure_attach_networks(service)
+      expect(engine).not_to have_received(:run).with("network:set #{service.dokku_app_name} initial-network")
+    end
+
     context "managed proxy mode (external_proxy? is false)" do
       before do
         allow(server).to receive(:external_proxy?).and_return(false)

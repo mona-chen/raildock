@@ -476,7 +476,7 @@ class ManifestReconciler
   # a change to an unconfigured service.
   CHECKS_DEFAULTS = {
     enabled: false, mode: "disabled", wait: 5, timeout: 30, attempts: 5,
-    wait_to_retire: 60, skip: [], path: "/_up"
+    wait_to_retire: 60, skip: [], path: nil
   }.freeze
   CHECKS_PRESENT_DEFAULTS = CHECKS_DEFAULTS.merge(mode: "enabled").freeze
   LETSENCRYPT_DEFAULTS = { enabled: false, email: nil, staging: false, auto_renew: true }.freeze

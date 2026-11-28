@@ -38,6 +38,11 @@ RSpec.describe ExternalProxyConfigurator do
     allow(host_engine).to receive(:dokku_container_name).and_return(nil)
   end
 
+  it "preserves native port metadata used to inject the runtime PORT" do
+    described_class.new(service, engine, host_engine).apply!
+    expect(engine).not_to have_received(:ports_clear)
+  end
+
   it "applies generated, global, and per-service labels to the web process" do
     result = described_class.new(service, engine, host_engine).apply!
 

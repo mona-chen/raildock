@@ -84,10 +84,15 @@ class ProjectNetworkManager
     network_result = ensure_network!
     return network_result unless network_result[:success]
 
-    # Start on the project network instead of joining the shared Docker bridge.
-    # Explicit external/proxy networks remain deliberate shared trust boundaries.
-    result = engine.run("network:set #{service.dokku_app_name} initial-network #{network_name}")
-    return result unless result[:success]
+    # Native datastore plugins depend on Docker's initial bridge/--link aliases.
+    # Undo only the project-network override written by RailDock 0.1.8; preserve
+    # unrelated operator-selected initial networks.
+    initial = engine.run("network:report #{service.dokku_app_name} --network-initial-network")
+    return initial unless initial[:success]
+    if initial[:output].to_s.strip == network_name
+      reset = engine.run("network:set #{service.dokku_app_name} initial-network")
+      return reset unless reset[:success]
+    end
 
     # Private project network — attach-post-create so containers can resolve
     # linked services (e.g. rustfs, mysql) at boot time. Only one network here

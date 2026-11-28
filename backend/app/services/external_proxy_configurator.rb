@@ -24,8 +24,8 @@ class ExternalProxyConfigurator
     proxy_result = engine.proxy_disable(service.dokku_app_name)
     return proxy_result unless proxy_result[:success]
 
-    ports_result = engine.ports_clear(service.dokku_app_name)
-    return ports_result unless ports_result[:success]
+    # Keep native port metadata even with the proxy disabled: docker-local uses
+    # ports-get to inject PORT. Clearing it silently changes runtime PORT to 5000.
 
     desired = build_labels
     reconcile_result = reconcile_labels(desired)

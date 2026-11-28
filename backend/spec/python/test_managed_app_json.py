@@ -29,5 +29,16 @@ class ManagedDeclarationTest(unittest.TestCase):
         self.assertNotIn("dokku", merged["scripts"])
         self.assertEqual(merged["scripts"]["postdeploy"], "heroku")
 
+    def test_removes_generated_readiness_from_a_reused_cache_only(self):
+        original = {"healthchecks": {"web": [
+            {"name": "RailDock readiness", "path": "/_up"},
+            {"name": "Repository readiness", "path": "/health"}],
+            "worker": [{"command": "check"}]}}
+        merged = managed.merge(original, {"remove_generated_readiness": True})
+        self.assertEqual(merged["healthchecks"]["web"], [{"name": "Repository readiness", "path": "/health"}])
+        self.assertEqual(merged["healthchecks"]["worker"], original["healthchecks"]["worker"])
+        self.assertEqual(len(original["healthchecks"]["web"]), 2)
+        self.assertNotIn("remove_generated_readiness", merged)
+
 if __name__ == "__main__":
     unittest.main()

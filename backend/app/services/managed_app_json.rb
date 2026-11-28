@@ -15,16 +15,20 @@ class ManagedAppJson
     config = @service.config || {}
     result = {}
     result["cron"] = Array(config["cron"]) if config.key?("cron")
-    checks = config["checks"] || {}
+    checks = declared_checks(config["checks"] || {})
     if config.key?("checks")
-      if checks["enabled"] != false && !%w[disabled skipped].include?(checks["mode"])
+      if checks["path"].present? && checks["enabled"] != false && !%w[disabled skipped].include?(checks["mode"])
         check = { "type" => "startup", "name" => "RailDock readiness", "path" => checks["path"].presence || "/", "port" => @service.effective_port }
         %w[wait timeout attempts initialDelay].each { |key| check[key] = checks[key].to_i if checks[key].present? }
         result["healthchecks"] = { "web" => [ check ] }
-      else
+      elsif checks["enabled"] == false || %w[disabled skipped].include?(checks["mode"])
         # An explicit empty list clears the web check without touching checks
         # a repository declaration may define for other process types.
         result["healthchecks"] = { "web" => [] }
+      else
+        # Restart paths can reuse the previous app.json cache. Remove only our
+        # generated check, preserving any checks supplied by the repository.
+        result["remove_generated_readiness"] = true
       end
     end
     scripts = config["scripts"] || {}
@@ -34,6 +38,21 @@ class ManagedAppJson
       result["scripts"] = %w[predeploy postdeploy].index_with { |phase| scripts[phase].to_s }
     end
     result
+  end
+
+  # 0.1.8 activated the parser's historical /_up default. Do not treat that
+  # generated value as user intent when the authoritative manifest has no path.
+  def declared_checks(checks)
+    return checks unless checks["path"] == "/_up"
+    return checks unless @service.managed_by_manifest? || @service.managed_by_hybrid?
+    return checks if @service.config_overrides&.dig("checks", "path").present?
+    content = @service.project.manifest_content
+    return checks if content.blank?
+
+    entry = ManifestParser.parse(content).services.find { |row| row[:name] == @service.name }
+    entry && entry.dig(:checks, :path).blank? ? checks.except("path") : checks
+  rescue ManifestParser::ParseError
+    checks
   end
 
   def apply!

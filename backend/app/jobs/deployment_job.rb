@@ -1317,8 +1317,6 @@ class DeploymentJob < ApplicationJob
   end
 
   def apply_container_port_mapping(service, engine, target, deployment)
-    return { success: true } if service.project.server&.external_proxy?
-
     # Managed Traefik without letsencrypt is HTTP-only (TLS terminates at
     # Cloudflare/reverse proxy). Adding a https:443 mapping makes Dokku's
     # traefik-vhosts emit an https router referencing a certresolver that

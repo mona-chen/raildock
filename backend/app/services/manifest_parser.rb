@@ -725,7 +725,7 @@ class ManifestParser
 
   def normalize_checks(checks)
     # No auto-inject — if manifest has no [services.checks], healthchecks stay disabled.
-    return { enabled: false, mode: "disabled", wait: 5, timeout: 30, attempts: 5, wait_to_retire: 60, skip: [], path: "/_up" } unless checks.is_a?(Hash)
+    return { enabled: false, mode: "disabled", wait: 5, timeout: 30, attempts: 5, wait_to_retire: 60, skip: [], path: nil } unless checks.is_a?(Hash)
     {
       enabled: checks["enabled"] != false && checks[:enabled] != false,
       mode: (checks["mode"] || checks[:mode] || "enabled").to_s,
@@ -734,7 +734,7 @@ class ManifestParser
       attempts: (checks["attempts"] || checks[:attempts] || 5).to_i,
       wait_to_retire: (checks["wait_to_retire"] || checks[:wait_to_retire] || 60).to_i,
       skip: Array(checks["skip"] || checks[:skip] || []),
-      path: (checks["path"] || checks[:path] || "/_up").to_s
+      path: (checks["path"] || checks[:path]).presence
     }
   end
 

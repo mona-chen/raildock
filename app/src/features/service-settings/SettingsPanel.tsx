@@ -726,7 +726,7 @@ function DeploySettings({ svc }: { svc: Service }) {
         {checks.mode === 'disabled' && <div className="mb-3 rounded-md border border-red-500/15 bg-red-500/5 px-3 py-2 text-[11px] leading-4 text-red-300/70">Downtime expected: old containers stop before replacements start.</div>}
         {checks.mode === 'enabled' && (
           <div className="grid grid-cols-2 gap-3">
-            <TextField label="Readiness path" value={String((svc.config?.checks as Record<string, unknown> | undefined)?.path ?? '/')} onChange={(v) => setConfigPath('checks.path', v)} />
+            <TextField label="HTTP readiness path (optional)" value={String((svc.config?.checks as Record<string, unknown> | undefined)?.path ?? '')} onChange={(v) => setConfigPath('checks.path', v)} />
             <TextField label="Wait (seconds)" type="number" value={String(checks.wait)} onChange={(v) => setConfigPath('checks.wait', parseInt(v) || 0)} />
             <TextField label="Timeout (seconds)" type="number" value={String(checks.timeout)} onChange={(v) => setConfigPath('checks.timeout', parseInt(v) || 0)} />
             <TextField label="Attempts" type="number" value={String(checks.attempts)} onChange={(v) => setConfigPath('checks.attempts', parseInt(v) || 1)} />
