@@ -23,10 +23,17 @@ def merge(base, overlay):
                 result[key] = overlay[key]
     if overlay.get("remove_generated_readiness") and "healthchecks" in result:
         healthchecks = dict(result["healthchecks"])
-        if isinstance(healthchecks.get("web"), list):
-            healthchecks["web"] = [check for check in healthchecks["web"]
-                                   if check.get("name") != "RailDock readiness"]
-        result["healthchecks"] = healthchecks
+        web = healthchecks.get("web")
+        if isinstance(web, list):
+            kept = [check for check in web if check.get("name") != "RailDock readiness"]
+            if kept:
+                healthchecks["web"] = kept
+            elif web:
+                del healthchecks["web"]
+        if healthchecks:
+            result["healthchecks"] = healthchecks
+        else:
+            del result["healthchecks"]
     if "scripts" in overlay:
         scripts = dict(result.get("scripts", {}))
         dokku = dict(scripts.get("dokku", {}))

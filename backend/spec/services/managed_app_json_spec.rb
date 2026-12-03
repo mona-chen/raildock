@@ -60,6 +60,7 @@ RSpec.describe ManagedAppJson do
     it "does not claim ownership of repository checks or scripts" do
       expect(declaration).not_to have_key("healthchecks")
       expect(declaration).not_to have_key("scripts")
+      expect(declaration["remove_generated_readiness"]).to be(true)
     end
   end
 end

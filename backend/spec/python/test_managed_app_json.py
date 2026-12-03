@@ -40,5 +40,11 @@ class ManagedDeclarationTest(unittest.TestCase):
         self.assertEqual(len(original["healthchecks"]["web"]), 2)
         self.assertNotIn("remove_generated_readiness", merged)
 
+    def test_removing_the_only_generated_check_restores_native_defaults(self):
+        base = {"healthchecks": {"web": [{"name": "RailDock readiness", "path": "/_up"}]}}
+        self.assertNotIn("healthchecks", managed.merge(base, {"remove_generated_readiness": True}))
+        disabled = {"healthchecks": {"web": []}}
+        self.assertEqual(managed.merge(disabled, {"remove_generated_readiness": True}), disabled)
+
 if __name__ == "__main__":
     unittest.main()

@@ -16,20 +16,15 @@ class ManagedAppJson
     result = {}
     result["cron"] = Array(config["cron"]) if config.key?("cron")
     checks = declared_checks(config["checks"] || {})
-    if config.key?("checks")
-      if checks["path"].present? && checks["enabled"] != false && !%w[disabled skipped].include?(checks["mode"])
-        check = { "type" => "startup", "name" => "RailDock readiness", "path" => checks["path"].presence || "/", "port" => @service.effective_port }
-        %w[wait timeout attempts initialDelay].each { |key| check[key] = checks[key].to_i if checks[key].present? }
-        result["healthchecks"] = { "web" => [ check ] }
-      elsif checks["enabled"] == false || %w[disabled skipped].include?(checks["mode"])
-        # An explicit empty list clears the web check without touching checks
-        # a repository declaration may define for other process types.
-        result["healthchecks"] = { "web" => [] }
-      else
-        # Restart paths can reuse the previous app.json cache. Remove only our
-        # generated check, preserving any checks supplied by the repository.
-        result["remove_generated_readiness"] = true
-      end
+    if checks["enabled"] == false || %w[disabled skipped].include?(checks["mode"])
+      result["healthchecks"] = { "web" => [] }
+    elsif checks["path"].present?
+      check = { "type" => "startup", "name" => "RailDock readiness", "path" => checks["path"], "port" => @service.effective_port }
+      %w[wait timeout attempts initialDelay].each { |key| check[key] = checks[key].to_i if checks[key].present? }
+      result["healthchecks"] = { "web" => [ check ] }
+    else
+      # A restart can reuse a cached declaration even after checks were removed.
+      result["remove_generated_readiness"] = true
     end
     scripts = config["scripts"] || {}
     if config.key?("scripts") && !(scripts["source"] == "repository" && scripts["format"] == "app.json")
