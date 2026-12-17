@@ -134,6 +134,10 @@ raises `sshd` connection limits (validated with `sshd -t`, reloading either the
 organization public key to an admin user's `~/.ssh/authorized_keys` first so
 `ProvisionServerJob` can connect and run the bootstrap for you.
 
+- **External proxy safety.** With `PROXY_MODE=external`, the bootstrap preseeds
+  Dokku's nginx options to false, disables the core `nginx-vhosts` plugin, and
+  masks system nginx. Without that, datastore plugin install hooks try to start
+  nginx on ports owned by an existing Traefik proxy.
 - **SSH port.** `servers.ssh_port` (default 22) is applied by `SshConnectionBuilder`,
   the only place SSH options are built. `DokkuEngine`, `HostEngine`, the
   console (`DokkuTerminalSession`), `LogsChannel`, `ServerTestService`,
