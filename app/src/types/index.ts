@@ -547,6 +547,7 @@ export interface Server {
   externalProxyHttpEntrypoint: string
   externalProxyHttpsEntrypoint: string
   externalProxyCertResolver?: string
+  externalProxyWildcardCertResolver?: string
   externalProxyRedirectMiddleware?: string
   externalProxyDefaultLabels: Record<string, string>
   baseDomain?: string
@@ -623,6 +624,7 @@ export interface TraefikOverview {
   network?: string | null
   entrypoints: { http?: string | null; https?: string | null }
   certResolver?: string | null
+  wildcardCertResolver?: string | null
   redirectMiddleware?: string | null
   defaultLabels: Record<string, string>
   containers: TraefikContainer[]

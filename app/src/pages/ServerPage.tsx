@@ -51,6 +51,7 @@ export default function ServerPage() {
   const [httpEntrypoint, setHttpEntrypoint] = useState('web')
   const [httpsEntrypoint, setHttpsEntrypoint] = useState('websecure')
   const [certResolver, setCertResolver] = useState('')
+  const [wildcardCertResolver, setWildcardCertResolver] = useState('')
   const [redirectMiddleware, setRedirectMiddleware] = useState('')
   const [defaultLabels, setDefaultLabels] = useState('{}')
   const { data: networks = [], isLoading: networksLoading } = useNetworks(settingsServer?.id)
@@ -69,6 +70,7 @@ export default function ServerPage() {
     setHttpEntrypoint(server.externalProxyHttpEntrypoint || 'web')
     setHttpsEntrypoint(server.externalProxyHttpsEntrypoint || 'websecure')
     setCertResolver(server.externalProxyCertResolver || '')
+    setWildcardCertResolver(server.externalProxyWildcardCertResolver || '')
     setRedirectMiddleware(server.externalProxyRedirectMiddleware || '')
     setDefaultLabels(JSON.stringify(server.externalProxyDefaultLabels || {}, null, 2))
   }
@@ -92,6 +94,7 @@ export default function ServerPage() {
         externalProxyHttpEntrypoint: httpEntrypoint,
         externalProxyHttpsEntrypoint: httpsEntrypoint,
         externalProxyCertResolver: certResolver || undefined,
+        externalProxyWildcardCertResolver: wildcardCertResolver.trim(),
         externalProxyRedirectMiddleware: redirectMiddleware || undefined,
         externalProxyDefaultLabels: labels,
       },
@@ -298,7 +301,11 @@ export default function ServerPage() {
                     <ProxyInput id="https-entrypoint" label="HTTPS entrypoint" value={httpsEntrypoint} onChange={setHttpsEntrypoint} />
                     <ProxyInput id="cert-resolver" label="Certificate resolver" value={certResolver} onChange={setCertResolver} placeholder="letsencrypt" />
                     <ProxyInput id="redirect-middleware" label="Redirect middleware" value={redirectMiddleware} onChange={setRedirectMiddleware} placeholder="redirect-to-https" />
+                    <ProxyInput id="wildcard-cert-resolver" label="Wildcard certificate resolver" value={wildcardCertResolver} onChange={setWildcardCertResolver} placeholder="letsencrypt-dns" />
                   </div>
+                  <p className="text-[10px] text-[#8a8a99]">
+                    Used for wildcard domains such as *.example.com. It must be a Traefik resolver that uses the DNS challenge. Leave blank to use the certificate resolver above.
+                  </p>
 
                   <div>
                     <label htmlFor="default-labels" className="text-[11px] text-[#8a8a99] block mb-1.5">Default Traefik labels (JSON)</label>

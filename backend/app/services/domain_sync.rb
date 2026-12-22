@@ -44,7 +44,7 @@ class DomainSync
       result = publish_hostname(domain)
       return failure(result[:output]) unless result[:success]
 
-      apply_routing(target_port: domain.resolved_target_port, https: domain.ssl)
+      apply_routing(target_port: domain.resolved_target_port, https: domain.ssl, domains: domains_with(domain))
     end
   end
 
@@ -62,7 +62,11 @@ class DomainSync
       result = publish_hostname(domain)
       return failure(result[:output]) unless result[:success]
 
-      apply_routing(target_port: domain.resolved_target_port, https: domain.ssl)
+      apply_routing(
+        target_port: domain.resolved_target_port,
+        https: domain.ssl,
+        domains: domains_with(domain, replacing: previous_hostname)
+      )
     end
   end
 
@@ -74,8 +78,8 @@ class DomainSync
       result = unpublish_hostname(domain.hostname)
       return failure(result[:output]) unless result[:success]
 
-      remaining_https = service.domains.where.not(id: domain.id).where(ssl: true).exists?
-      apply_routing(target_port: service.reload.effective_port, https: remaining_https)
+      remaining = Domain.where(service_id: service.id).where.not(id: domain.id).order(:id).to_a
+      apply_routing(target_port: service.reload.effective_port, https: remaining.any?(&:ssl), domains: remaining)
     end
   end
 
@@ -85,8 +89,21 @@ class DomainSync
     engine.with_session { block.call }
   end
 
+  # The routes the host should have once this change is saved.
+  def domains_with(domain, replacing: nil)
+    superseded = [ domain.hostname, replacing.presence ].compact.map { |name| name.to_s.downcase }
+    others = Domain.where(service_id: service.id).order(:id).reject do |saved|
+      saved.id == domain.id || superseded.include?(saved.hostname.downcase)
+    end
+    others + [ domain ]
+  end
+
+  # With an external proxy, wildcard routes are container labels that
+  # ExternalProxyConfigurator owns; Dokku's own Traefik never sees them.
   def publish_hostname(domain)
     if domain.wildcard?
+      return { success: true, output: "" } if server.external_proxy?
+
       labels = TraefikLabelBuilder.new(service, domain).build_labels
       labels.each do |key, value|
         result = engine.run("traefik:labels:add #{escape(app_name)} #{escape(key)} #{escape(value)}")
@@ -100,15 +117,16 @@ class DomainSync
 
   def unpublish_hostname(hostname)
     return engine.domain_remove(app_name, hostname) unless hostname.to_s.start_with?("*.")
+    return { success: true, output: "" } if server.external_proxy?
 
     # Wildcards have no VHOST entry — each label was added by hand, so find the
     # labels that reference this domain's router and drop them individually.
-    router_name = "#{app_name}-#{hostname.to_s.sub(/\A\*\./, '').parameterize}"
+    router_names = wildcard_router_names(hostname)
     result = engine.traefik_show_config(app_name)
     return result unless result[:success]
 
     result[:output].each_line do |line|
-      next unless line.include?(router_name)
+      next unless router_names.any? { |name| line.include?("routers.#{name}-http") }
 
       key = line.split("=").first&.strip
       next if key.blank?
@@ -119,8 +137,17 @@ class DomainSync
     { success: true, output: "" }
   end
 
-  def apply_routing(target_port:, https:)
-    return refresh_external_proxy if server.external_proxy?
+  # Wildcards added before they had their own router name share one with the
+  # base hostname. Clean those up too, unless the base is still routed here.
+  def wildcard_router_names(hostname)
+    base = hostname.to_s.delete_prefix("*.")
+    names = [ "#{app_name}-#{Domain.new(hostname: hostname).router_key}" ]
+    names << "#{app_name}-#{base.parameterize}" unless Domain.exists?(service_id: service.id, hostname: base)
+    names
+  end
+
+  def apply_routing(target_port:, https:, domains:)
+    return refresh_external_proxy(domains) if server.external_proxy?
 
     result = apply_port_mapping(target_port, https)
     return failure(result[:output]) unless result[:success]
@@ -148,10 +175,10 @@ class DomainSync
     OK
   end
 
-  def refresh_external_proxy
+  def refresh_external_proxy(domains)
     host_engine = HostEngine.new(server)
     result = host_engine.with_session do
-      ExternalProxyConfigurator.new(service.reload, engine, host_engine).apply!
+      ExternalProxyConfigurator.new(service.reload, engine, host_engine, domains: domains).apply!
     end
     return failure(result[:output]) unless result[:success]
     return OK unless service.running?

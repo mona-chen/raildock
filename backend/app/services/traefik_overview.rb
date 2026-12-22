@@ -45,6 +45,7 @@ class TraefikOverview
         https: server.external_proxy_https_entrypoint
       },
       cert_resolver: server.external_proxy_cert_resolver,
+      wildcard_cert_resolver: server.external_proxy_wildcard_cert_resolver,
       redirect_middleware: server.external_proxy_redirect_middleware,
       default_labels: server.external_proxy_default_labels || {},
       containers: proxy_containers(rows),

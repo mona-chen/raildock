@@ -97,6 +97,10 @@ A service is reached by either a `loadbalancer.server.port` or a
 defines both and silently drops every router for the app. RailDock strips any
 stale backend label before applying the resolved one, so a port label written
 before the container was running cannot linger and shadow the url label.
+Wildcard domains get their own routers at priority 1, below every exact
+hostname, and use the server's wildcard certificate resolver (Proxy settings,
+`external_proxy_wildcard_cert_resolver`). That resolver must use the DNS-01
+challenge; when blank, the default resolver is used.
 Normal deployment routing never starts, stops, or reconfigures the external Traefik itself. The separately reviewed HTTP analytics setup may configure only its access logging and recreate that proxy, with backup and rollback; see `docs/http-analytics.md`.
 
 When piping the installer through `curl | bash`, either `export` the variables

@@ -63,6 +63,8 @@ curl -sSL https://raw.githubusercontent.com/mona-chen/raildock/main/install.sh |
 
 External mode disables Dokku's managed proxy and applies routing labels for your existing Traefik instance. It does not reconfigure that instance. The installer can also detect an existing Coolify or Traefik proxy automatically.
 
+To route a wildcard such as `*.example.com`, add a resolver that uses the DNS challenge to your Traefik, then enter its name under **Servers → Proxy settings → Wildcard certificate resolver**. HTTP-challenge resolvers cannot issue wildcard certificates.
+
 Optional flags include `--external-proxy-http-entrypoint`, `--external-proxy-https-entrypoint`, `--external-proxy-cert-resolver`, and `--external-proxy-redirect-middleware`.
 
 To build from source or manage only remote hosts, export the options **before** running the installer:
