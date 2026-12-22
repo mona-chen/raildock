@@ -143,6 +143,26 @@ describe('DomainsTab', () => {
     expect(addMutate).not.toHaveBeenCalled()
   })
 
+  it('accepts a wildcard hostname', () => {
+    renderWithClient(<DomainsTab svc={mockService()} />)
+    const input = screen.getByPlaceholderText('example.com or *.example.com')
+
+    fireEvent.change(input, { target: { value: '*.pages.example.com' } })
+    expect(screen.queryByText(/Enter a valid hostname/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+
+    expect(addMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ hostname: '*.pages.example.com' }),
+      expect.anything()
+    )
+  })
+
+  it.each(['*pages.example.com', '*.', 'a.*.example.com', '**.example.com'])('rejects %s', (value) => {
+    renderWithClient(<DomainsTab svc={mockService()} />)
+    fireEvent.change(screen.getByPlaceholderText('example.com or *.example.com'), { target: { value } })
+    expect(screen.getByText(/Enter a valid hostname/)).toBeInTheDocument()
+  })
+
   it('submits on Enter key', () => {
     renderWithClient(<DomainsTab svc={mockService({ detectedPort: 3000 })} />)
 

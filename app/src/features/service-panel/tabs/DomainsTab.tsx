@@ -49,7 +49,7 @@ function normalizeHostnameInput(value: string): NormalizedInput {
   const isValid =
     hostname.length > 0 &&
     hostname.length <= 253 &&
-    /^\*?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/i.test(hostname)
+    /^(?:\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/i.test(hostname)
 
   let error: string | undefined
   if (!isValid) {
