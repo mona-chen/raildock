@@ -70,6 +70,9 @@ import {
   normalizePitrRestore,
   normalizeBackup,
   normalizeBackupSchedule,
+  normalizeOrganizationMembership,
+  normalizeOrganizationInvitation,
+  normalizeInvitationDetails,
 } from './apiTransforms'
 import {
   normalizeEnvironmentSyncPlan,
@@ -1040,22 +1043,46 @@ export const organizationsApi = {
 
   members: {
     list: async (organizationId: string): Promise<OrganizationMembership[]> => {
-      return fetchJson<OrganizationMembership[]>(`/api/organizations/${organizationId}/members`)
+      const data = await fetchJson<unknown[]>(`/api/organizations/${organizationId}/members`)
+      return data.map(normalizeOrganizationMembership)
     },
 
     // Add an existing user by email OR, when the user does not yet exist,
     // create a pending invitation and return its details.
-    create: async (organizationId: string, data: { email: string; role?: 'admin' | 'member' }): Promise<{
+    create: async (organizationId: string, data: {
+      email: string
+      role?: 'admin' | 'member'
+      all_projects?: boolean
+      project_ids?: string[]
+    }): Promise<{
       membership?: OrganizationMembership
       invitation?: OrganizationInvitation
       acceptUrl?: string
       existingUser: boolean
       emailEnqueued?: boolean
     }> => {
-      return fetchJson(`/api/organizations/${organizationId}/members`, {
+      const result = await fetchJson<Record<string, unknown>>(`/api/organizations/${organizationId}/members`, {
         method: 'POST',
         body: JSON.stringify(data),
       })
+      if (result.membership) {
+        result.membership = normalizeOrganizationMembership(result.membership)
+      } else if (result.user && result.role) {
+        // Adding someone who already has an account returns the membership
+        // itself rather than an `{ membership }` envelope.
+        result.membership = normalizeOrganizationMembership(result)
+        result.existingUser = true
+      }
+      if (result.invitation) {
+        result.invitation = normalizeOrganizationInvitation(result.invitation)
+      }
+      return result as unknown as {
+        membership?: OrganizationMembership
+        invitation?: OrganizationInvitation
+        acceptUrl?: string
+        existingUser: boolean
+        emailEnqueued?: boolean
+      }
     },
 
     updateRole: async (organizationId: string, userId: string, role: 'owner' | 'admin' | 'member'): Promise<OrganizationMembership> => {
@@ -1065,6 +1092,21 @@ export const organizationsApi = {
       })
     },
 
+    // Project access is edited independently of the role: promoting to admin
+    // forces full access, but a member can move between all and selected.
+    updateAccess: async (
+      organizationId: string,
+      userId: string,
+      access: { all_projects: boolean; project_ids?: string[] },
+    ): Promise<OrganizationMembership> => {
+      return normalizeOrganizationMembership(
+        await fetchJson(`/api/organizations/${organizationId}/members/${userId}`, {
+          method: 'PATCH',
+          body: JSON.stringify(access),
+        }),
+      )
+    },
+
     remove: async (organizationId: string, userId: string): Promise<void> => {
       await fetchJson(`/api/organizations/${organizationId}/members/${userId}`, { method: 'DELETE' })
     },
@@ -1072,18 +1114,32 @@ export const organizationsApi = {
 
   invitations: {
     list: async (organizationId: string): Promise<OrganizationInvitation[]> => {
-      return fetchJson<OrganizationInvitation[]>(`/api/organizations/${organizationId}/invitations`)
+      const data = await fetchJson<unknown[]>(`/api/organizations/${organizationId}/invitations`)
+      return data.map(normalizeOrganizationInvitation)
     },
 
-    create: async (organizationId: string, data: { email: string; role?: 'admin' | 'member' }): Promise<{
+    create: async (organizationId: string, data: {
+      email: string
+      role?: 'admin' | 'member'
+      all_projects?: boolean
+      project_ids?: string[]
+    }): Promise<{
       invitation: OrganizationInvitation
       acceptUrl: string
       existingUser: boolean
     }> => {
-      return fetchJson(`/api/organizations/${organizationId}/invitations`, {
+      const result = await fetchJson<Record<string, unknown>>(`/api/organizations/${organizationId}/invitations`, {
         method: 'POST',
         body: JSON.stringify(data),
       })
+      if (result.invitation) {
+        result.invitation = normalizeOrganizationInvitation(result.invitation)
+      }
+      return result as unknown as {
+        invitation: OrganizationInvitation
+        acceptUrl: string
+        existingUser: boolean
+      }
     },
 
     revoke: async (organizationId: string, invitationId: string): Promise<void> => {
@@ -1150,13 +1206,14 @@ export const organizationsApi = {
 
 export const invitationsApi = {
   show: async (token: string): Promise<{ invitation: InvitationDetails }> => {
-    return fetchJson<{ invitation: InvitationDetails }>(`/api/invitations/${token}`)
+    const result = await fetchJson<{ invitation: unknown }>(`/api/invitations/${token}`)
+    return { invitation: normalizeInvitationDetails(result.invitation) }
   },
 
   accept: async (token: string, data: { name?: string; password: string }): Promise<{
     token: string
     user: { id: number; email: string; name: string; admin: boolean }
-    organization: { id: string; name: string; slug: string; role: string }
+    organization: { id: string; name: string; slug: string; role: string; allProjects?: boolean }
     newAccount: boolean
   }> => {
     const res = await fetch(`${API_BASE}/api/invitations/${token}/accept`, {
@@ -1171,7 +1228,7 @@ export const invitationsApi = {
     return camelizeKeys(await res.json()) as {
       token: string
       user: { id: number; email: string; name: string; admin: boolean }
-      organization: { id: string; name: string; slug: string; role: string }
+      organization: { id: string; name: string; slug: string; role: string; allProjects?: boolean }
       newAccount: boolean
     }
   },

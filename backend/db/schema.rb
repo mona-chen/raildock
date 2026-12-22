@@ -363,6 +363,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_000000) do
     t.string "token", null: false
     t.datetime "updated_at", null: false
     t.bigint "user_id"
+    t.boolean "all_projects", default: true, null: false
+    t.jsonb "project_ids", default: [], null: false
     t.index ["expires_at"], name: "index_organization_invitations_on_expires_at"
     t.index ["invited_by_id"], name: "index_organization_invitations_on_invited_by_id"
     t.index ["organization_id", "email"], name: "index_organization_invitations_on_organization_id_and_email"
@@ -377,6 +379,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_000000) do
     t.integer "role", default: 0, null: false
     t.datetime "updated_at", null: false
     t.bigint "user_id", null: false
+    t.boolean "all_projects", default: true, null: false
     t.index ["organization_id"], name: "index_organization_memberships_on_organization_id"
     t.index ["user_id", "organization_id"], name: "index_organization_memberships_on_user_id_and_organization_id", unique: true
     t.index ["user_id"], name: "index_organization_memberships_on_user_id"
@@ -484,6 +487,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_000000) do
     t.bigint "service_id", null: false
     t.datetime "updated_at", null: false
     t.index ["service_id"], name: "index_process_types_on_service_id"
+  end
+
+  create_table "project_access_grants", force: :cascade do |t|
+    t.bigint "organization_membership_id", null: false
+    t.bigint "project_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_membership_id", "project_id"], name: "index_project_access_grants_on_membership_and_project", unique: true
+    t.index ["organization_membership_id"], name: "index_project_access_grants_on_organization_membership_id"
+    t.index ["project_id"], name: "index_project_access_grants_on_project_id"
   end
 
   create_table "projects", force: :cascade do |t|
@@ -759,6 +772,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_000000) do
   add_foreign_key "postgres_pitr_configs", "backup_destinations"
   add_foreign_key "postgres_pitr_configs", "services"
   add_foreign_key "process_types", "services"
+  add_foreign_key "project_access_grants", "organization_memberships"
+  add_foreign_key "project_access_grants", "projects"
   add_foreign_key "projects", "organizations"
   add_foreign_key "projects", "servers"
   add_foreign_key "projects", "users"

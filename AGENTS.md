@@ -500,6 +500,27 @@ version the target servers run before assuming a behavior.
   CI succeeded; tagged releases run the reusable CI workflow before publication.
   `scripts/test-image.sh` checks fresh startup before publishing main images.
 
+## Project-scoped member access
+
+- A `member` can be limited to selected projects; owners and admins always see the
+  whole organization. `organization_memberships.all_projects` (default true) plus
+  `project_access_grants` holds the selection. Grants never outlive their
+  membership or project (`dependent: :destroy` on both sides).
+- The API accepts snake_case (`all_projects`, `project_ids`) and the camelCase
+  aliases. A request that sends only `project_ids` means "selected", never a silent
+  widening to all projects; `ProjectAccessParams` rejects an empty selected set
+  (`422` `projects_required`) and project ids outside the organization.
+- All enforcement goes through `OrganizationMembership#can_access_project?`,
+  `Authorizable` (`scoped_projects`, `authorize_project!`, `authorize_service!`)
+  and `AgentScope` for `/api/v1` and `/mcp`. Add new authorization paths there
+  instead of hand-rolling `project.organization_id ==` checks, and never return a
+  project or service a scoped member was not granted.
+- Invitations carry `all_projects` + `project_ids` until acceptance materializes
+  the grants in a transaction. An invitation for an admin/owner role is forced to
+  full access; promoting a member to admin clears the effective restriction.
+- Frontend ids are strings: normalize `allProjects`/`projectIds` through
+  `apiTransforms.ts` so the access picker compares against the string project list.
+
 ## Agent access
 
 - `ApiToken` is a **delegated user**, not a new principal. A `Bearer rd_…` token

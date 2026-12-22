@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { Users, UserPlus, Trash2, Copy, Check, X, Crown, Shield, User as UserIcon, Mail, Clock } from 'lucide-react'
+import { Users, UserPlus, Trash2, Copy, Check, X, Crown, Shield, User as UserIcon, Mail, Clock, FolderLock } from 'lucide-react'
 import { useAuthStore } from '@/stores/useAuthStore'
+import { useProjects } from '@/hooks/useProjects'
 import {
   useOrganizationMembers,
   useAddOrganizationMember,
   useUpdateMemberRole,
+  useUpdateMemberAccess,
   useRemoveOrganizationMember,
   useOrganizationInvitations,
   useRevokeInvitation,
@@ -45,16 +47,121 @@ const ROLE_INFO: Record<Role, { label: string; icon: typeof Crown; color: string
   member: { label: 'Member', icon: UserIcon, color: 'text-[#A0A0B0]' },
 }
 
+interface ProjectOption {
+  id: string
+  name: string
+}
+
+function projectAccessLabel(allProjects: boolean | undefined, projectIds: string[] | undefined): string {
+  if (allProjects !== false) return 'All projects'
+  const count = projectIds?.length ?? 0
+  return count === 1 ? '1 project' : `${count} projects`
+}
+
+function ProjectAccessPicker({
+  projects,
+  allProjects,
+  selectedIds,
+  loading = false,
+  onModeChange,
+  onToggleProject,
+}: {
+  projects: ProjectOption[]
+  allProjects: boolean
+  selectedIds: string[]
+  loading?: boolean
+  onModeChange: (all: boolean) => void
+  onToggleProject: (projectId: string) => void
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Project access">
+        {[true, false].map((all) => {
+          const selected = allProjects === all
+          return (
+            <button
+              key={String(all)}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={() => onModeChange(all)}
+              className={`flex items-start gap-2 p-2.5 rounded-lg border text-left transition-colors ${
+                selected
+                  ? 'bg-[rgba(139,92,246,0.08)] border-[rgba(139,92,246,0.4)]'
+                  : 'bg-[rgba(255,255,255,0.02)] border-[rgba(255,255,255,0.06)] hover:border-[rgba(255,255,255,0.12)]'
+              }`}
+            >
+              <FolderLock size={14} className={`mt-0.5 ${selected ? 'text-rail-purple' : 'text-[#6b6b7b]'}`} />
+              <div>
+                <div className="text-xs text-white font-medium">{all ? 'All projects' : 'Selected projects'}</div>
+                <div className="text-[10px] text-[#6b6b7b] mt-0.5">
+                  {all ? 'Full access to everything in this organization' : 'Only the projects you choose below'}
+                </div>
+              </div>
+            </button>
+          )
+        })}
+      </div>
+
+      {!allProjects && (
+        <div className="max-h-44 overflow-y-auto rounded-lg border border-[rgba(255,255,255,0.06)] divide-y divide-[rgba(255,255,255,0.05)]">
+          {loading ? (
+            <div className="p-3 text-[11px] text-[#6b6b7b]">Loading projects...</div>
+          ) : projects.length === 0 ? (
+            <div className="p-3 text-[11px] text-[#6b6b7b]">No projects in this organization yet.</div>
+          ) : (
+            projects.map((project) => {
+              const checked = selectedIds.includes(project.id)
+              return (
+                <button
+                  key={project.id}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={checked}
+                  onClick={() => onToggleProject(project.id)}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-[rgba(255,255,255,0.03)]"
+                >
+                  <span
+                    className={`w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 ${
+                      checked
+                        ? 'bg-rail-purple border-rail-purple'
+                        : 'border-[rgba(255,255,255,0.2)]'
+                    }`}
+                  >
+                    {checked && <Check size={10} className="text-white" />}
+                  </span>
+                  <span className="text-xs text-white truncate">{project.name}</span>
+                </button>
+              )
+            })
+          )}
+        </div>
+      )}
+
+      {!allProjects && !loading && projects.length > 0 && (
+        selectedIds.length === 0 ? (
+          <p className="text-[10px] text-amber-300/80">Select at least one project.</p>
+        ) : (
+          <p className="text-[10px] text-[#6b6b7b]">{selectedIds.length} of {projects.length} selected</p>
+        )
+      )}
+    </div>
+  )
+}
+
 export default function MembersTab() {
   const orgId = useAuthStore((s) => s.currentOrganizationId)
-  const currentUserId = useAuthStore((s) => s.user?.id)
   const currentOrg = useAuthStore((s) => s.currentOrganization())
   const currentUserRole = currentOrg?.role as Role | undefined
+  const canManage = currentUserRole === 'owner' || currentUserRole === 'admin'
+  const isOwner = currentUserRole === 'owner'
 
   const { data: members = [], isLoading: membersLoading } = useOrganizationMembers(orgId)
-  const { data: invitations = [], isLoading: invitationsLoading } = useOrganizationInvitations(orgId)
+  const { data: invitations = [], isLoading: invitationsLoading } = useOrganizationInvitations(orgId, { enabled: canManage })
+  const { data: projects = [], isLoading: projectsLoading } = useProjects()
   const addMember = useAddOrganizationMember(orgId)
   const updateRole = useUpdateMemberRole(orgId)
+  const updateAccess = useUpdateMemberAccess(orgId)
   const removeMember = useRemoveOrganizationMember(orgId)
   const revokeInvitation = useRevokeInvitation(orgId)
   const { copiedKey, copy } = useCopy(2000)
@@ -62,12 +169,14 @@ export default function MembersTab() {
   const [inviteOpen, setInviteOpen] = useState(false)
   const [inviteEmail, setInviteEmail] = useState('')
   const [inviteRole, setInviteRole] = useState<'admin' | 'member'>('member')
+  const [inviteAllProjects, setInviteAllProjects] = useState(true)
+  const [inviteProjectIds, setInviteProjectIds] = useState<string[]>([])
   const [lastInviteUrl, setLastInviteUrl] = useState<string | null>(null)
   const [lastInviteEmailEnqueued, setLastInviteEmailEnqueued] = useState<boolean>(false)
   const [removeTarget, setRemoveTarget] = useState<{ userId: string; name: string; isYou: boolean } | null>(null)
-
-  const canManage = currentUserRole === 'owner' || currentUserRole === 'admin'
-  const isOwner = currentUserRole === 'owner'
+  const [accessTarget, setAccessTarget] = useState<{ userId: string; name: string } | null>(null)
+  const [accessAllProjects, setAccessAllProjects] = useState(true)
+  const [accessProjectIds, setAccessProjectIds] = useState<string[]>([])
 
   if (!orgId) {
     return (
@@ -83,10 +192,20 @@ export default function MembersTab() {
     )
   }
 
+  // Admins run the organization (servers, members, every project), so they can
+  // never be scoped to selected projects. The choice only applies to members.
+  const inviteScopeAll = inviteRole === 'admin' ? true : inviteAllProjects
+  const inviteScopeValid = inviteScopeAll || inviteProjectIds.length > 0
+
   const handleInvite = () => {
-    if (!inviteEmail.trim()) return
+    if (!inviteEmail.trim() || !inviteScopeValid) return
     addMember.mutate(
-      { email: inviteEmail.trim(), role: inviteRole },
+      {
+        email: inviteEmail.trim(),
+        role: inviteRole,
+        all_projects: inviteScopeAll,
+        project_ids: inviteScopeAll ? [] : inviteProjectIds,
+      },
       {
         onSuccess: (result) => {
           setInviteEmail('')
@@ -106,6 +225,48 @@ export default function MembersTab() {
     setLastInviteUrl(null)
     setLastInviteEmailEnqueued(false)
     setInviteEmail('')
+    setInviteAllProjects(true)
+    setInviteProjectIds([])
+  }
+
+  const toggleInviteProject = (projectId: string) => {
+    setInviteProjectIds((ids) =>
+      ids.includes(projectId) ? ids.filter((id) => id !== projectId) : [...ids, projectId]
+    )
+  }
+
+  const openAccessDialog = (member: (typeof members)[number]) => {
+    setAccessTarget({ userId: member.userId, name: member.user.name })
+    setAccessAllProjects(member.allProjects !== false)
+    setAccessProjectIds(member.projectIds ?? [])
+  }
+
+  const closeAccessDialog = () => {
+    setAccessTarget(null)
+    setAccessAllProjects(true)
+    setAccessProjectIds([])
+  }
+
+  const toggleAccessProject = (projectId: string) => {
+    setAccessProjectIds((ids) =>
+      ids.includes(projectId) ? ids.filter((id) => id !== projectId) : [...ids, projectId]
+    )
+  }
+
+  const handleSaveAccess = () => {
+    if (!accessTarget) return
+    if (!accessAllProjects && accessProjectIds.length === 0) {
+      toast.error('Select at least one project, or allow all projects')
+      return
+    }
+    updateAccess.mutate(
+      {
+        userId: accessTarget.userId,
+        all_projects: accessAllProjects,
+        project_ids: accessAllProjects ? [] : accessProjectIds,
+      },
+      { onSuccess: closeAccessDialog }
+    )
   }
 
   const handleRoleChange = (userId: string, role: Role) => {
@@ -126,7 +287,11 @@ export default function MembersTab() {
         <div>
           <h2 className="text-sm font-medium text-white">Members</h2>
           <p className="text-[11px] text-[#6b6b7b] mt-0.5">
-            Invite teammates to collaborate on <span className="text-[#A0A0B0]">{currentOrg?.name}</span>
+            {canManage ? (
+              <>Invite teammates to collaborate on <span className="text-[#A0A0B0]">{currentOrg?.name}</span></>
+            ) : (
+              <>People with access to <span className="text-[#A0A0B0]">{currentOrg?.name}</span></>
+            )}
           </p>
         </div>
         {canManage && (
@@ -217,6 +382,23 @@ export default function MembersTab() {
                       })}
                     </div>
                   </div>
+                  <div>
+                    <span className="text-[11px] text-[#A0A0B0] mb-1 block">Project access</span>
+                    {inviteRole === 'admin' ? (
+                      <p className="text-[10px] text-[#6b6b7b] rounded-lg border border-[rgba(255,255,255,0.06)] bg-[rgba(255,255,255,0.02)] px-3 py-2">
+                        Admins always have access to every project in the organization.
+                      </p>
+                    ) : (
+                      <ProjectAccessPicker
+                        projects={projects}
+                        allProjects={inviteAllProjects}
+                        selectedIds={inviteProjectIds}
+                        loading={projectsLoading}
+                        onModeChange={setInviteAllProjects}
+                        onToggleProject={toggleInviteProject}
+                      />
+                    )}
+                  </div>
                 </div>
               )}
 
@@ -231,7 +413,7 @@ export default function MembersTab() {
                 ) : (
                   <Button
                     onClick={handleInvite}
-                    disabled={addMember.isPending || !inviteEmail.trim()}
+                    disabled={addMember.isPending || !inviteEmail.trim() || !inviteScopeValid}
                     className="bg-rail-purple hover:bg-rail-purple/90 text-white text-xs"
                   >
                     {addMember.isPending ? 'Sending...' : 'Send Invitation'}
@@ -266,7 +448,15 @@ export default function MembersTab() {
                       {m.user.name}
                       {m.isYou && <span className="text-[9px] px-1.5 py-0.5 rounded bg-[rgba(255,255,255,0.06)] text-[#6b6b7b]">You</span>}
                     </div>
-                    <div className="text-[11px] text-[#6b6b7b] truncate">{m.user.email}</div>
+                    <div className="text-[11px] text-[#6b6b7b] truncate flex items-center gap-2">
+                      <span className="truncate">{m.user.email}</span>
+                      {canManage && role === 'member' && (
+                        <span className="flex items-center gap-1 shrink-0">
+                          <FolderLock size={10} />
+                          {projectAccessLabel(m.allProjects, m.projectIds)}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -290,6 +480,18 @@ export default function MembersTab() {
                       <Icon size={10} />
                       {info.label}
                     </span>
+                  )}
+                  {canManage && !m.isYou && role === 'member' && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => openAccessDialog(m)}
+                      className="text-[#6b6b7b] hover:text-rail-purple h-7 w-7 p-0"
+                      title="Manage project access"
+                      aria-label={`Manage project access for ${m.user.name}`}
+                    >
+                      <FolderLock size={13} />
+                    </Button>
                   )}
                   {canManage && !m.isYou && role !== 'owner' && (
                     <Button
@@ -342,6 +544,13 @@ export default function MembersTab() {
                 const role = (inv.role as Role) || 'member'
                 const info = ROLE_INFO[role]
                 const Icon = info.icon
+                // A selected invitation can outlive one of its projects. Show
+                // how many are still valid so an admin can revoke/re-invite.
+                const selectedIds = inv.projectIds ?? []
+                const availableIds = projectsLoading
+                  ? selectedIds
+                  : selectedIds.filter((id) => projects.some((project) => project.id === id))
+                const unavailableCount = selectedIds.length - availableIds.length
                 return (
                   <div
                     key={inv.id}
@@ -356,6 +565,15 @@ export default function MembersTab() {
                             <Icon size={10} />
                             {info.label}
                           </span>
+                          {role === 'member' && (
+                            <span className="flex items-center gap-1">
+                              <FolderLock size={10} />
+                              {projectAccessLabel(inv.allProjects, availableIds)}
+                              {unavailableCount > 0 && (
+                                <span className="text-amber-300/80">· {unavailableCount} unavailable</span>
+                              )}
+                            </span>
+                          )}
                           <span className="flex items-center gap-1">
                             <Clock size={10} />
                             {daysUntilString(inv.expiresAt)}
@@ -383,6 +601,43 @@ export default function MembersTab() {
           )}
         </div>
       )}
+
+      <Dialog open={accessTarget !== null} onOpenChange={(open) => !open && closeAccessDialog()}>
+        <DialogContent className="bg-[#161618] border-[rgba(255,255,255,0.06)] text-[#F0F1F3]">
+          <DialogHeader>
+            <DialogTitle className="text-sm">Project access for {accessTarget?.name}</DialogTitle>
+            <DialogDescription className="text-[11px] text-[#6b6b7b]">
+              Choose whether this member sees every project or only the ones you select.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-2">
+            <ProjectAccessPicker
+              projects={projects}
+              allProjects={accessAllProjects}
+              selectedIds={accessProjectIds}
+              loading={projectsLoading}
+              onModeChange={setAccessAllProjects}
+              onToggleProject={toggleAccessProject}
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              variant="ghost"
+              onClick={closeAccessDialog}
+              className="text-[11px] text-[#A0A0B0] hover:text-white"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSaveAccess}
+              disabled={updateAccess.isPending || (!accessAllProjects && accessProjectIds.length === 0)}
+              className="bg-rail-purple hover:bg-rail-purple/90 text-white text-xs"
+            >
+              {updateAccess.isPending ? 'Saving...' : 'Save access'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <ConfirmDialog
         open={removeTarget !== null}
