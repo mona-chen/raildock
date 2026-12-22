@@ -848,6 +848,9 @@ export interface OrganizationMembership {
   user: { id: number; name: string; email: string }
   createdAt: string
   isYou: boolean
+  allProjects?: boolean
+  projectAccess?: 'all' | 'selected'
+  projectIds?: string[]
 }
 
 export interface OrganizationInvitation {
@@ -859,6 +862,9 @@ export interface OrganizationInvitation {
   acceptedAt: string | null
   createdAt: string
   invitedBy?: { id: number; name: string; email: string }
+  allProjects?: boolean
+  projectAccess?: 'all' | 'selected'
+  projectIds?: string[]
 }
 
 export interface InvitationDetails {
@@ -868,6 +874,9 @@ export interface InvitationDetails {
   invitedBy: { name: string; email: string }
   expiresAt: string
   existingUser: boolean
+  allProjects?: boolean
+  projectIds?: string[]
+  projects?: { id: string; name: string }[]
 }
 
 // ───────────────────────────────────────────────

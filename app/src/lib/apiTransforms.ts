@@ -42,6 +42,9 @@ import type {
   Backup,
   BackupSchedule,
   ApiToken,
+  OrganizationMembership,
+  OrganizationInvitation,
+  InvitationDetails,
 } from '@/types'
 
 /**
@@ -274,4 +277,49 @@ export function normalizeGitSource(data: unknown): GitSource {
     camel.repos = (camel.metadata as Record<string, unknown>).repos
   }
   return camel as unknown as GitSource
+}
+
+/**
+ * Rails sends numeric project ids inside `project_ids`; the picker compares
+ * them against the (string) project list, so lift them here once.
+ */
+function normalizeProjectIdList(value: unknown): string[] {
+  return Array.isArray(value) ? value.map((id) => String(id)) : []
+}
+
+export function normalizeOrganizationMembership(data: unknown): OrganizationMembership {
+  const camel = camelizeKeys(data) as Record<string, unknown>
+  for (const key of ['id', 'userId'] as const) {
+    if (camel[key] != null && typeof camel[key] !== 'string') camel[key] = String(camel[key])
+  }
+  camel.projectIds = normalizeProjectIdList(camel.projectIds)
+  // The API only includes access fields for members who can manage the
+  // organization; do not invent an "all projects" answer when they are absent.
+  if (typeof camel.allProjects === 'boolean' && !camel.projectAccess) {
+    camel.projectAccess = camel.allProjects ? 'all' : 'selected'
+  }
+  return camel as unknown as OrganizationMembership
+}
+
+export function normalizeOrganizationInvitation(data: unknown): OrganizationInvitation {
+  const camel = camelizeKeys(data) as Record<string, unknown>
+  if (camel.id != null && typeof camel.id !== 'string') camel.id = String(camel.id)
+  camel.projectIds = normalizeProjectIdList(camel.projectIds)
+  if (typeof camel.allProjects === 'boolean' && !camel.projectAccess) {
+    camel.projectAccess = camel.allProjects ? 'all' : 'selected'
+  }
+  return camel as unknown as OrganizationInvitation
+}
+
+export function normalizeInvitationDetails(data: unknown): InvitationDetails {
+  const camel = camelizeKeys(data) as Record<string, unknown>
+  camel.projectIds = normalizeProjectIdList(camel.projectIds)
+  if (Array.isArray(camel.projects)) {
+    camel.projects = (camel.projects as unknown[]).map((project) => {
+      const entry = camelizeKeys(project) as Record<string, unknown>
+      if (entry.id != null) entry.id = String(entry.id)
+      return entry
+    })
+  }
+  return camel as unknown as InvitationDetails
 }

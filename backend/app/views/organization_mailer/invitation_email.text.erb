@@ -2,6 +2,14 @@ Join <%= @organization.name %> on RailDock
 
 <%= @invited_by.name %> has invited you to collaborate on <%= @organization.name %> as a <%= @invitation.role %>.
 
+<% if @invitation.all_projects? -%>
+You will have access to every project in this organization.
+<% elsif @granted_projects.any? -%>
+You will have access to: <%= @granted_projects.to_sentence %>.
+<% else -%>
+The projects selected for this invitation are no longer available. Ask an admin to send a new invitation.
+<% end -%>
+
 Accept the invitation: <%= @accept_url %>
 
 This invitation expires on <%= @expires_at.strftime("%B %-d, %Y at %H:%M %Z") %>.

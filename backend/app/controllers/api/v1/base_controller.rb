@@ -63,7 +63,11 @@ module Api
       end
 
       def agent_scope
-        @agent_scope ||= AgentScope.new(organization: current_organization, token: current_api_token)
+        @agent_scope ||= AgentScope.new(
+          organization: current_organization,
+          token: current_api_token,
+          user: current_user
+        )
       end
 
       def scoped_operations
