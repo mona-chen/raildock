@@ -93,3 +93,23 @@ RSpec.describe Domain, type: :model do
     end
   end
 end
+
+RSpec.describe Domain, "wildcard routing" do
+  let(:wildcard) { build(:domain, hostname: "*.pages.example.com") }
+
+  it "names its routers separately from the base hostname" do
+    base = build(:domain, hostname: "pages.example.com")
+    lookalike = build(:domain, hostname: "wildcard.pages.example.com")
+
+    expect([ wildcard, base, lookalike ].map(&:router_key).uniq.size).to eq(3)
+  end
+
+  it "matches exactly one label below the base" do
+    pattern = Regexp.new(wildcard.traefik_rule[/`(.+)`/, 1])
+
+    expect("tween.pages.example.com").to match(pattern)
+    expect("pages.example.com").not_to match(pattern)
+    expect("a.b.pages.example.com").not_to match(pattern)
+    expect("tween.pagesxexample.com").not_to match(pattern)
+  end
+end

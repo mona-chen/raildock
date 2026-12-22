@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_12_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -565,6 +565,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_000000) do
     t.string "external_proxy_https_entrypoint", default: "websecure", null: false
     t.string "external_proxy_network"
     t.string "external_proxy_redirect_middleware"
+    t.string "external_proxy_wildcard_cert_resolver"
     t.string "host"
     t.text "host_key"
     t.string "host_key_fingerprint"

@@ -267,7 +267,7 @@ module Api
         :name, :host, :ssh_key, :ssh_user, :ssh_port, :default_proxy, :base_domain, :auto_domains,
         :proxy_mode, :external_proxy_network, :external_proxy_http_entrypoint,
         :external_proxy_https_entrypoint, :external_proxy_cert_resolver,
-        :external_proxy_redirect_middleware,
+        :external_proxy_redirect_middleware, :external_proxy_wildcard_cert_resolver,
         external_proxy_default_labels: {}
       ]
       permitted.insert(-2, :host_key, :host_key_fingerprint) if allow_host_key

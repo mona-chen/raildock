@@ -34,14 +34,33 @@ class Domain < ApplicationRecord
     ))
   end
 
+  # Identifies this domain's Traefik routers. A wildcard and its own base
+  # hostname are separate routers, so they must never share a name. The double
+  # hyphen cannot come out of `parameterize`, so no real hostname can collide.
+  def router_key
+    wildcard? ? "wildcard--#{base_hostname.parameterize}" : hostname.parameterize
+  end
+
+  # A concrete hostname this domain answers for. "*.example.com" cannot be
+  # resolved or requested itself, so checks use a name underneath it.
+  def probe_hostname
+    wildcard? ? "raildock-check.#{base_hostname}" : hostname
+  end
+
+  def magic_domain?
+    MAGIC_DOMAINS.any? { |m| hostname.to_s.end_with?("." + m) }
+  end
+
   def base_hostname
     hostname.to_s.sub(/^\*\./, "")
   end
 
   def traefik_rule
     if wildcard?
-      escaped_base = base_hostname.gsub(".", '\\.')
-      "HostRegexp(`^[a-z0-9-]+\\.#{escaped_base}$`)"
+      # "[.]" rather than "\\." keeps backslashes out of a value that passes
+      # through SSH, Dokku's option parser, and Docker before Traefik reads it.
+      escaped_base = base_hostname.gsub(".", "[.]")
+      "HostRegexp(`^[a-z0-9-]+[.]#{escaped_base}$`)"
     else
       "Host(`#{hostname}`)"
     end
@@ -57,10 +76,6 @@ class Domain < ApplicationRecord
       .sub(%r{/.*\z}, "")
       .downcase
       .presence
-  end
-
-  def magic_domain?
-    MAGIC_DOMAINS.any? { |m| hostname.to_s.end_with?("." + m) }
   end
 
   def ssl_active?

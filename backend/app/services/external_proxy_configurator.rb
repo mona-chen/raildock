@@ -5,11 +5,14 @@ class ExternalProxyConfigurator
   # any other prefix are left untouched.
   MANAGED_LABEL_PREFIX = "traefik."
 
-  def initialize(service, engine, host_engine)
+  # `domains` overrides the saved rows while a domain change is in flight: the
+  # host is updated before the database, so the saved rows are still the old ones.
+  def initialize(service, engine, host_engine, domains: nil)
     @service = service
     @server = service.project.server
     @engine = engine
     @host_engine = host_engine
+    @domains = domains
   end
 
   def apply!
@@ -75,6 +78,10 @@ class ExternalProxyConfigurator
 
   attr_reader :service, :server, :engine, :host_engine
 
+  def domains
+    @domains || service.domains.to_a
+  end
+
   # Reconcile the app's Traefik labels against the desired set by diffing what
   # the host actually has configured (plus what we previously applied) rather
   # than trusting our own bookkeeping. A backend is reached by either a
@@ -139,7 +146,7 @@ class ExternalProxyConfigurator
       "traefik.enable" => "true",
       "traefik.docker.network" => server.external_proxy_network
     }
-    service.domains.each do |domain|
+    domains.each do |domain|
       generated.merge!(TraefikLabelBuilder.new(service, domain, server: server).build_labels)
     end
 
@@ -184,7 +191,7 @@ class ExternalProxyConfigurator
   #   4. Any previously auto-detected port.
   #   5. Dokku's generic fallback (5000).
   def effective_target_port
-    domain_target = service.domains.where(temporary: false).where.not(target_port: nil).pick(:target_port)
+    domain_target = domains.reject(&:temporary).filter_map(&:target_port).first
     return domain_target if domain_target.present? && domain_target > 0
 
     actual = PortDetector.new(engine, host_engine: host_engine).detect_actual(service)

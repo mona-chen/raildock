@@ -181,6 +181,7 @@ export default function TraefikPanel({ server }: { server: Server }) {
                 <Row label="HTTP entrypoint" value={data.entrypoints.http} />
                 <Row label="HTTPS entrypoint" value={data.entrypoints.https} />
                 <Row label="Certificate resolver" value={data.certResolver} />
+                <Row label="Wildcard resolver" value={data.wildcardCertResolver} />
                 <Row label="Redirect middleware" value={data.redirectMiddleware} />
                 <Row label="Default labels" value={`${Object.keys(data.defaultLabels || {}).length} configured`} />
                 <p className="mt-3 text-[11px] leading-5 text-white/35">RailDock applies labels to services but never starts, stops, or edits this Traefik.</p>

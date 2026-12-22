@@ -18,7 +18,7 @@ class SslStatusChecker
     # Auto-detect Cloudflare — if domain resolves to CF IPs, SSL is
     # handled by Cloudflare. Keep TLS labels (Cloudflare in Full mode
     # connects to origin over HTTPS and accepts Traefik's default cert).
-    if !domain.wildcard? && CloudflareDetector.cloudflare?(domain.hostname)
+    if CloudflareDetector.cloudflare?(domain.probe_hostname)
       domain.update!(
         ssl_status: "active",
         ssl_status_message: "Managed by Cloudflare",
@@ -27,18 +27,7 @@ class SslStatusChecker
       return
     end
 
-    # Wildcard domains always need DNS challenge — mark as pending until
-    # the user configures a DNS provider.
-    if domain.wildcard? && domain.challenge_type != "dns"
-      domain.update!(
-        ssl_status: "failed",
-        ssl_status_message: "Wildcard certificates require DNS-01 challenge. Configure a DNS provider in server settings.",
-        ssl_checked_at: Time.current
-      )
-      return
-    end
-
-    result = probe_certificate(domain.hostname)
+    result = probe_certificate(domain.probe_hostname)
 
     if result[:success]
       domain.update!(
@@ -72,17 +61,21 @@ class SslStatusChecker
   attr_reader :host_engine
 
   def probe_certificate(hostname)
-    # Use openssl s_client to check if a valid cert exists.
-    # Runs on the host so it can reach Traefik's port 443.
-    cmd = "echo | timeout 5 openssl s_client -servername #{Shellwords.escape(hostname)} -connect 127.0.0.1:443 2>/dev/null | openssl x509 -noout -enddate -issuer 2>/dev/null"
+    # Runs on the host so it can reach Traefik's port 443. Traefik answers with
+    # a self-signed default certificate when it has no real one, so finding a
+    # certificate is not enough: it must be trusted and match the hostname.
+    name = Shellwords.escape(hostname)
+    cmd = "out=$(echo | timeout 5 openssl s_client -servername #{name} -verify_hostname #{name} -connect 127.0.0.1:443 2>&1); " \
+      "printf '%s\\n' \"$out\" | openssl x509 -noout -enddate -issuer 2>/dev/null; " \
+      "printf '%s\\n' \"$out\" | grep -iE -m1 'verify return code|connection refused'"
     result = host_engine.run(cmd)
 
-    if result[:success] && result[:output].present?
+    if result[:success] && result[:output].to_s.match?(/verify return code: 0 /i)
       expires_line = result[:output].match(/notAfter=(.+)/)
       issuer_line = result[:output].match(/issuer=(.+)/)
       {
         success: true,
-        expires_at: expires_line ? Time.parse(expires_line[1]) : nil,
+        expires_at: expires_line ? Time.find_zone!("UTC").parse(expires_line[1]) : nil,
         issuer: issuer_line ? issuer_line[1] : nil
       }
     else
@@ -92,17 +85,20 @@ class SslStatusChecker
     { success: false, output: e.message }
   end
 
+  # Measured from when the domain was added: every check moves ssl_checked_at,
+  # so timing from that would leave a domain pending forever.
   def pending_too_long?(domain)
-    domain.ssl_checked_at.present? && domain.ssl_checked_at < PENDING_TIMEOUT.ago
+    domain.created_at < PENDING_TIMEOUT.ago
   end
 
   def diagnose_failure(domain, result)
     if domain.magic_domain?
       "SSL is not available for magic domains (#{domain.hostname}). Set ssl=false."
-    elsif domain.hostname.include?("sslip.io") || domain.hostname.include?("nip.io")
-      "SSL certificates cannot be issued for magic DNS domains."
-    elsif result[:output]&.include?("Connection refused")
+    elsif result[:output].to_s.match?(/connection refused/i)
       "Traefik is not listening on port 443. Check your proxy configuration."
+    elsif domain.wildcard?
+      "No trusted certificate for #{domain.hostname} yet. Wildcards need a Traefik resolver that uses " \
+        "the DNS-01 challenge. Set it as the wildcard certificate resolver in the server's proxy settings."
     elsif result[:output]&.include?("timeout") || result[:output]&.include?("Deadline")
       "Connection timed out. The ACME HTTP challenge may be blocked by a redirect or CDN. " \
         "If using Cloudflare, set SSL mode to Flexible or configure DNS challenge in server settings."
