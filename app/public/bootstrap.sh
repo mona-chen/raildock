@@ -295,10 +295,24 @@ block_service_starts() {
   # This is needed when an existing reverse proxy already owns port 80/443.
   printf '%s\n' '#!/bin/sh' 'exit 101' > /usr/sbin/policy-rc.d
   chmod +x /usr/sbin/policy-rc.d
+  trap unblock_service_starts EXIT
 }
 
 unblock_service_starts() {
   rm -f /usr/sbin/policy-rc.d
+  trap - EXIT
+}
+
+disable_dokku_nginx_plugin() {
+  if command -v debconf-set-selections >/dev/null 2>&1; then
+    echo "dokku dokku/nginx_enable boolean false" | debconf-set-selections
+    echo "dokku dokku/install_default_site boolean false" | debconf-set-selections
+  fi
+
+  # `dokku plugin:disable` refuses core plugins. Remove the enabled links so
+  # plugin install/update triggers cannot run nginx-vhosts and start nginx.
+  rm -f /var/lib/dokku/core-plugins/enabled/nginx-vhosts \
+        /var/lib/dokku/plugins/enabled/nginx-vhosts
 }
 
 install_dokku() {
@@ -319,6 +333,11 @@ install_dokku() {
   export DOKKU_SKIP_KEY_FILE="true"
 
   if [ "$PROXY_MODE" = "external" ]; then
+    # An existing Traefik/proxy owns :80/:443, so Dokku's nginx-vhosts plugin
+    # must not be enabled. Otherwise its install hook tries to start nginx on
+    # the occupied port and the package post-install fails with nginx inactive.
+    export DOKKU_NGINX_ENABLE=false
+    disable_dokku_nginx_plugin
     block_service_starts
   fi
 
@@ -336,6 +355,7 @@ configure_dokku_proxy() {
 
   if [ "$PROXY_MODE" = "external" ]; then
     log_info "Configuring external proxy mode — Dokku will not manage nginx/Traefik"
+    disable_dokku_nginx_plugin
     # Stop and mask nginx so it does not try to bind port 80/443.
     systemctl stop nginx 2>/dev/null || true
     systemctl mask nginx 2>/dev/null || true

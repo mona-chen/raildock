@@ -21,6 +21,12 @@ module Api
         invitation: {
           email: invitation.email,
           role: invitation.role,
+          all_projects: invitation.all_projects?,
+          project_ids: invitation.granted_project_ids,
+          projects: invitation.all_projects? ? [] : invitation.organization.projects
+            .where(id: invitation.project_ids)
+            .order(:name)
+            .map { |project| { id: project.id.to_s, name: project.name } },
           organization: {
             id: invitation.organization.id,
             name: invitation.organization.name,
@@ -48,6 +54,17 @@ module Api
 
       if invitation.expired?
         return render json: { error: "Invitation has expired" }, status: :gone
+      end
+
+      # A selected invitation can outlive one of its projects. Grant only the
+      # projects that still exist, and never silently create a membership with
+      # no access at all. Checked before creating an account for a new invitee.
+      granted_project_ids = invitation.all_projects? ? [] : invitation.organization.projects.where(id: invitation.project_ids).pluck(:id)
+      if !invitation.all_projects? && granted_project_ids.empty?
+        return render json: {
+          error: "The projects selected for this invitation are no longer available. Ask an admin to send a new invitation.",
+          code: "projects_unavailable"
+        }, status: :unprocessable_entity
       end
 
       user = User.find_by("LOWER(email) = ?", invitation.email.downcase)
@@ -81,13 +98,20 @@ module Api
         end
       end
 
-      OrganizationMembership.create!(
-        user: user,
-        organization: invitation.organization,
-        role: invitation.role
-      )
+      # A selected invitation can outlive one of its projects. Grant only the
+      # projects that still exist, and never silently create a membership with
+      # no access at all.
+      OrganizationMembership.transaction do
+        membership = OrganizationMembership.create!(
+          user: user,
+          organization: invitation.organization,
+          role: invitation.role,
+          all_projects: invitation.all_projects?
+        )
+        membership.grant_projects!(granted_project_ids) unless membership.all_projects?
 
-      invitation.update!(accepted_at: Time.current, user: user)
+        invitation.update!(accepted_at: Time.current, user: user)
+      end
 
       render json: {
         token: user.generate_jwt,
@@ -96,7 +120,8 @@ module Api
           id: invitation.organization.id,
           name: invitation.organization.name,
           slug: invitation.organization.slug,
-          role: invitation.role
+          role: invitation.role,
+          all_projects: invitation.all_projects?
         },
         new_account: is_new_account
       }

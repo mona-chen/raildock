@@ -74,4 +74,44 @@ RSpec.describe TraefikLabelBuilder do
 
     expect(labels["traefik.http.services.#{service.dokku_app_name}-web.loadbalancer.server.port"]).to eq("5000")
   end
+
+  describe "wildcard domains" do
+    let(:server) do
+      create(:server, proxy_mode: "external", external_proxy_network: "coolify",
+        external_proxy_cert_resolver: "letsencrypt", external_proxy_wildcard_cert_resolver: "letsencrypt-dns")
+    end
+    let(:service) { create(:service, project: create(:project, server: server)) }
+    let(:wildcard) { create(:domain, service: service, hostname: "*.pages.example.com", ssl: true) }
+    let(:router) { "traefik.http.routers.#{service.dokku_app_name}-wildcard--pages-example-com" }
+
+    it "uses the wildcard resolver at the lowest priority" do
+      labels = described_class.new(service, wildcard, server: server).build_labels
+
+      expect(labels).to include(
+        "#{router}-http.priority" => "1",
+        "#{router}-https.priority" => "1",
+        "#{router}-https.tls.certresolver" => "letsencrypt-dns",
+        "#{router}-https.tls.domains[0].main" => "pages.example.com",
+        "#{router}-https.tls.domains[0].sans" => "*.pages.example.com"
+      )
+    end
+
+    it "falls back to the default resolver when no wildcard resolver is set" do
+      server.update!(external_proxy_wildcard_cert_resolver: nil)
+      labels = described_class.new(service, wildcard, server: server).build_labels
+
+      expect(labels["#{router}-https.tls.certresolver"]).to eq("letsencrypt")
+    end
+
+    it "does not overwrite the base hostname's routers" do
+      base = create(:domain, service: service, hostname: "pages.example.com", ssl: true)
+      base_labels = described_class.new(service, base, server: server).build_labels
+      wildcard_labels = described_class.new(service, wildcard, server: server).build_labels
+
+      shared = base_labels.keys & wildcard_labels.keys
+      expect(shared.grep(/routers/)).to be_empty
+      expect(base_labels.values).to include("letsencrypt")
+      expect(base_labels.keys.grep(/priority/)).to be_empty
+    end
+  end
 end

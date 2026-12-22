@@ -82,8 +82,12 @@ export function useOrganizationMembers(organizationId: string | null) {
 export function useAddOrganizationMember(organizationId: string | null) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (data: { email: string; role?: 'admin' | 'member' }) =>
-      api.organizations.members.create(organizationId!, data),
+    mutationFn: (data: {
+      email: string
+      role?: 'admin' | 'member'
+      all_projects?: boolean
+      project_ids?: string[]
+    }) => api.organizations.members.create(organizationId!, data),
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['organizations', organizationId, 'members'] })
       queryClient.invalidateQueries({ queryKey: ['organizations', organizationId, 'invitations'] })
@@ -117,6 +121,31 @@ export function useUpdateMemberRole(organizationId: string | null) {
   })
 }
 
+export function useUpdateMemberAccess(organizationId: string | null) {
+  const queryClient = useQueryClient()
+  const currentUserId = useAuthStore((s) => s.user?.id)
+  return useMutation({
+    mutationFn: ({
+      userId,
+      all_projects,
+      project_ids,
+    }: {
+      userId: string
+      all_projects: boolean
+      project_ids?: string[]
+    }) => api.organizations.members.updateAccess(organizationId!, userId, { all_projects, project_ids }),
+    onSuccess: (_, vars) => {
+      queryClient.invalidateQueries({ queryKey: ['organizations', organizationId, 'members'] })
+      queryClient.invalidateQueries({ queryKey: ['projects'] })
+      toast.success('Project access updated')
+      if (currentUserId && String(currentUserId) === String(vars.userId)) {
+        toast.info('Your project access changed. Refresh to see the updated project list.')
+      }
+    },
+    onError: (err: Error) => toast.error(`Failed to update project access: ${err.message}`),
+  })
+}
+
 export function useRemoveOrganizationMember(organizationId: string | null) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -131,11 +160,16 @@ export function useRemoveOrganizationMember(organizationId: string | null) {
 
 // ── Invitations ─────────────────────────────────
 
-export function useOrganizationInvitations(organizationId: string | null) {
+export function useOrganizationInvitations(
+  organizationId: string | null,
+  options: { enabled?: boolean } = {},
+) {
   return useQuery({
     queryKey: ['organizations', organizationId, 'invitations'],
     queryFn: () => api.organizations.invitations.list(organizationId!),
-    enabled: !!organizationId,
+    // Invitations are an admin surface; a plain member opening Settings must not
+    // fire a request the API will reject.
+    enabled: !!organizationId && (options.enabled ?? true),
   })
 }
 

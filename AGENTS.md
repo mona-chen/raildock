@@ -97,6 +97,10 @@ A service is reached by either a `loadbalancer.server.port` or a
 defines both and silently drops every router for the app. RailDock strips any
 stale backend label before applying the resolved one, so a port label written
 before the container was running cannot linger and shadow the url label.
+Wildcard domains get their own routers at priority 1, below every exact
+hostname, and use the server's wildcard certificate resolver (Proxy settings,
+`external_proxy_wildcard_cert_resolver`). That resolver must use the DNS-01
+challenge; when blank, the default resolver is used.
 Normal deployment routing never starts, stops, or reconfigures the external Traefik itself. The separately reviewed HTTP analytics setup may configure only its access logging and recreate that proxy, with backup and rollback; see `docs/http-analytics.md`.
 
 When piping the installer through `curl | bash`, either `export` the variables
@@ -134,6 +138,10 @@ raises `sshd` connection limits (validated with `sshd -t`, reloading either the
 organization public key to an admin user's `~/.ssh/authorized_keys` first so
 `ProvisionServerJob` can connect and run the bootstrap for you.
 
+- **External proxy safety.** With `PROXY_MODE=external`, the bootstrap preseeds
+  Dokku's nginx options to false, disables the core `nginx-vhosts` plugin, and
+  masks system nginx. Without that, datastore plugin install hooks try to start
+  nginx on ports owned by an existing Traefik proxy.
 - **SSH port.** `servers.ssh_port` (default 22) is applied by `SshConnectionBuilder`,
   the only place SSH options are built. `DokkuEngine`, `HostEngine`, the
   console (`DokkuTerminalSession`), `LogsChannel`, `ServerTestService`,
@@ -491,6 +499,27 @@ version the target servers run before assuming a behavior.
   host, and gates image publication. Main publishes only the exact commit whose
   CI succeeded; tagged releases run the reusable CI workflow before publication.
   `scripts/test-image.sh` checks fresh startup before publishing main images.
+
+## Project-scoped member access
+
+- A `member` can be limited to selected projects; owners and admins always see the
+  whole organization. `organization_memberships.all_projects` (default true) plus
+  `project_access_grants` holds the selection. Grants never outlive their
+  membership or project (`dependent: :destroy` on both sides).
+- The API accepts snake_case (`all_projects`, `project_ids`) and the camelCase
+  aliases. A request that sends only `project_ids` means "selected", never a silent
+  widening to all projects; `ProjectAccessParams` rejects an empty selected set
+  (`422` `projects_required`) and project ids outside the organization.
+- All enforcement goes through `OrganizationMembership#can_access_project?`,
+  `Authorizable` (`scoped_projects`, `authorize_project!`, `authorize_service!`)
+  and `AgentScope` for `/api/v1` and `/mcp`. Add new authorization paths there
+  instead of hand-rolling `project.organization_id ==` checks, and never return a
+  project or service a scoped member was not granted.
+- Invitations carry `all_projects` + `project_ids` until acceptance materializes
+  the grants in a transaction. An invitation for an admin/owner role is forced to
+  full access; promoting a member to admin clears the effective restriction.
+- Frontend ids are strings: normalize `allProjects`/`projectIds` through
+  `apiTransforms.ts` so the access picker compares against the string project list.
 
 ## Agent access
 

@@ -7,7 +7,7 @@ module ApplicationCable
         return project.user_id == current_user.id if project.organization_id.nil?
 
         membership = current_user.organization_memberships.find_by(organization_id: project.organization_id)
-        return false unless membership
+        return false unless membership&.can_access_project?(project)
 
         roles.blank? || membership.role.in?(Array(roles).map(&:to_s))
       end

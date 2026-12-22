@@ -7,6 +7,13 @@ class OrganizationMailer < ApplicationMailer
     @invited_by = invitation.invited_by
     @accept_url = accept_url_for(invitation)
     @expires_at = invitation.expires_at
+    # Tell the invitee what they will actually be able to see: all projects, or
+    # the specific ones chosen by the inviter.
+    @granted_projects = if invitation.all_projects?
+      []
+    else
+      invitation.organization.projects.where(id: invitation.project_ids).order(:name).pluck(:name)
+    end
 
     mail(
       to: @invitation.email,

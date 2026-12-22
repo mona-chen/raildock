@@ -66,6 +66,12 @@ module Authorizable
     unless allowed_roles.include?(membership.role.to_sym)
       raise ApplicationController::AuthorizationDenied
     end
+
+    # A member scoped to selected projects must not see or touch any other
+    # project in the organization, even through a direct id.
+    unless membership.can_access_project?(project)
+      raise ApplicationController::AuthorizationDenied
+    end
   end
 
   def authorize_service!(service, action: :read)
@@ -88,6 +94,10 @@ module Authorizable
 
     allowed_roles = PERMISSIONS.dig(:service, action) || PERMISSIONS.dig(:project, action) || []
     unless allowed_roles.include?(membership.role.to_sym)
+      raise ApplicationController::AuthorizationDenied
+    end
+
+    unless membership.can_access_project?(project)
       raise ApplicationController::AuthorizationDenied
     end
   end
@@ -127,13 +137,25 @@ module Authorizable
 
   def scoped_projects
     if current_organization
-      Project.where(organization: current_organization)
+      membership = current_organization_membership
+      projects = Project.where(organization: current_organization)
+      if membership && !membership.all_projects? && membership.member?
+        projects = projects.where(id: membership.project_access_grants.select(:project_id))
+      end
+      projects
     else
       personal = Project.where(organization_id: nil, user_id: current_user.id)
       return personal unless current_user.admin?
 
       personal.or(Project.where(organization_id: nil, user_id: nil))
     end
+  end
+
+  def current_organization_membership
+    return unless current_organization
+
+    @current_organization_membership ||=
+      current_user.organization_memberships.find_by(organization_id: current_organization.id)
   end
 
   def scoped_servers

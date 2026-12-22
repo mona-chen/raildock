@@ -36,6 +36,12 @@ export default function AcceptInvitationPage() {
 
   const passwordStrength = password.length >= 8 ? 'Good' : 'Too weak'
   const passwordStrong = password.length >= 8
+  // A selected invitation whose projects were all deleted cannot be accepted;
+  // the backend refuses it too. Surface that here instead of on submit.
+  const projectsUnavailable =
+    invitation?.role === 'member' &&
+    invitation.allProjects === false &&
+    (invitation.projects?.length ?? 0) === 0
 
   const handleAccept = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -110,6 +116,23 @@ export default function AcceptInvitationPage() {
           <strong>{invitation.invitedBy.name}</strong> invited <strong>{invitation.email}</strong> as a{' '}
           <strong className="capitalize">{invitation.role}</strong>
         </p>
+        {invitation.role === 'member' && (
+          <p className="text-[11px] text-[#6b6b7b] mt-2">
+            {invitation.allProjects === false
+              ? (invitation.projects?.length
+                  ? `You will get access to: ${invitation.projects.map((p) => p.name).join(', ')}`
+                  : 'You will get access to selected projects.')
+              : 'You will get access to all projects in this organization.'}
+          </p>
+        )}
+        {projectsUnavailable && (
+          <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-left">
+            <AlertCircle size={14} className="text-amber-400 shrink-0 mt-0.5" />
+            <p className="text-[11px] text-amber-200">
+              The projects selected for this invitation are no longer available. Ask an admin to send a new invitation.
+            </p>
+          </div>
+        )}
       </div>
 
       <form onSubmit={handleAccept} className="space-y-3">
@@ -178,7 +201,7 @@ export default function AcceptInvitationPage() {
 
         <button
           type="submit"
-          disabled={submitting || !passwordStrong || (!invitation.existingUser && !name.trim())}
+          disabled={submitting || projectsUnavailable || !passwordStrong || (!invitation.existingUser && !name.trim())}
           className="w-full h-9 flex items-center justify-center gap-2 bg-rail-purple text-white text-sm font-medium rounded-lg hover:bg-rail-purple-dark transition-all disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {submitting ? (

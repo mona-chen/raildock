@@ -1,5 +1,7 @@
 module Api
   class OrganizationInvitationsController < BaseController
+    include ProjectAccessParams
+
     before_action :set_organization
     before_action :authorize_action!
 
@@ -18,6 +20,9 @@ module Api
         return render json: { error: "Invalid role" }, status: :unprocessable_entity
       end
 
+      access = normalized_project_access(role: role)
+      return if performed?
+
       existing_user = User.find_by("LOWER(email) = ?", email)
       if existing_user && @organization.users.include?(existing_user)
         return render json: { error: "User is already a member of this organization" },
@@ -28,7 +33,9 @@ module Api
         organization: @organization,
         invited_by: current_user,
         email: email,
-        role: role
+        role: role,
+        all_projects: access[:all_projects],
+        project_ids: access[:project_ids]
       )
 
       if existing_user
